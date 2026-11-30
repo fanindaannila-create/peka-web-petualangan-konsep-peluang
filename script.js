@@ -1620,7 +1620,69 @@ function pEval() {
 ${lengkap() ? `<section class="card tumpuk" id="cetak"><div class="pita">Ringkasan Laporan Belajar PeKA</div>${isiRingkas()}<div class="baris no-print"><button class="btn k" data-a="unduh">Unduh / Simpan Laporan</button>${diViewer() ? '<span class="kecil">Untuk PDF: unduh laporan, buka filenya di browser, lalu pilih Cetak / Simpan sebagai PDF.</span>' : '<button class="btn" data-a="cetak">Cetak Laporan</button>'}</div></section>` : `<section class="card"><h3>Ringkasan laporan siap cetak</h3><p class="kecil">Muncul setelah tiga lokasi selesai, kuis dikerjakan, dan refleksi dikirim.</p></section>`}`;
 }
 function htmlLaporan() {
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Laporan Belajar PeKA</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#3b2314;max-width:720px;margin:24px auto;padding:0 16px}h1{background:#39834A;color:#fff;border-radius:12px;padding:12px;font-size:22px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}dl{border:1px solid #d9c48b;border-radius:10px;padding:0 14px}dl div{padding:7px 0;border-bottom:1px dashed #d9c48b;break-inside:avoid}dl div:last-child{border:0}dt{font-size:12px;color:#75614a}dd{margin:0;font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap}button{font:inherit;padding:9px 20px}@media print{button{display:none}@page{margin:15mm}}</style></head><body><h1>Ringkasan Laporan Belajar PeKA</h1><p>Petualangan Konsep Peluang, Matematika kelas IX SMP</p>${isiRingkas().replace(/ class="data"/g, "")}<button onclick="print()">Cetak / Simpan sebagai PDF</button></body></html>`;
+  return `
+    <!doctype html>
+    <html lang="id">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Laporan Belajar PeKA</title>
+        <style>
+          body{
+            font:15px/1.5 system-ui,sans-serif;
+            color:#3b2314;
+            max-width:720px;
+            margin:24px auto;
+            padding:0 16px
+          }
+          h1{
+            background:#39834A;
+            color:#fff;
+            border-radius:12px;
+            padding:12px;
+            font-size:22px;
+            text-align:center;
+            -webkit-print-color-adjust:exact;
+            print-color-adjust:exact
+          }
+          dl{
+            border:1px solid #d9c48b;
+            border-radius:10px;
+            padding:0 14px
+          }
+          dl div{
+            padding:7px 0;
+            border-bottom:1px dashed #d9c48b;
+            break-inside:avoid
+          }
+          dl div:last-child{
+            border:0
+          }
+          dt{
+            font-size:12px;
+            color:#75614a
+          }
+          dd{
+            margin:0;
+            font-weight:700;
+            overflow-wrap:anywhere;
+            white-space:pre-wrap
+          }
+          button{
+            font:inherit;
+            padding:9px 20px
+          }
+          @media print{button{display:none}
+          @page{margin:15mm}}
+        </style>
+      </head>
+      <body>
+        <h1>Ringkasan Laporan Belajar PeKA</h1>
+        <p>Petualangan Konsep Peluang, Matematika kelas IX SMP</p>
+          ${isiRingkas().replace(/ class="data"/g, "")}
+        <button onclick="print()">Cetak / Simpan sebagai PDF</button>
+      </body>
+    </html>`;
 }
 async function unduh() {
   const nama =
@@ -2118,11 +2180,15 @@ const AKSI = {
     }
     r.kirim = true;
     simpan();
+    siapkanDanKirimLaporan();
     konfeti();
     render();
     toast("Terima kasih telah menyelesaikan petualangan PeKA!", "trophy");
   },
-  unduh: () => unduh(),
+  unduh: () => {
+    siapkanDanKirimLaporan();
+    unduh();
+  },
   cetak: () => window.print(),
 };
 function tutupLaci() {
@@ -2174,3 +2240,50 @@ document.addEventListener("drop", (e) => {
   }
 });
 render();
+
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz3ju6ilWs2jTs5libJpDUcd-TX8AqF24j-OSWmYygChXbGY_LDkjEn0VvPn4feKCLB/exec";
+
+async function kirimDataKeSheets(payload) {
+  try {
+    await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors", // Mencegah blokir CORS dari browser
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify(payload)
+    });
+    console.log("Data berhasil dikirim ke Google Sheets!");
+    return true;
+  } catch (error) {
+    console.error("Gagal mengirim data ke Google Sheets:", error);
+    return false;
+  }
+}
+
+function siapkanDanKirimLaporan() {
+  if (!D) return;
+  const infoNama =
+    D.role === "siswa"
+      ? `${D.nama} (${D.kelas}) - Anggota: ${D.anggota}`
+      : D.nama;
+  const ringkasanFrek = S.map((k) => `${P(k)}: ${D.frek[k] || 0}`).join(", ");
+  const peluangEmpirikGG =
+    D.lempar > 0 ? ((D.frek.GG || 0) / D.lempar).toFixed(2) : "0";
+  const teksRefleksi = [
+    D.refleksi.mood ? `[Mood: ${D.refleksi.mood}]` : "",
+    TANYA.map((t, i) => `Q${i + 1}: ${D.refleksi["q" + i] || "-"}`).join(" | "),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  kirimDataKeSheets({
+    nama: infoNama,
+    peran: D.role === "siswa" ? "Siswa" : "Umum",
+    totalLempar: D.lempar || 0,
+    frekuensi: ringkasanFrek,
+    peluangEmpirik: peluangEmpirikGG,
+    skorKuis: D.quiz.last ?? 0,
+    refleksi: teksRefleksi,
+  });
+}
